@@ -28,7 +28,8 @@ It's a static site (HTML, CSS and JavaScript only), so there's no build step and
 | `assets/config-datacentres.js` | All content for the Data Centre edition, including the company types |
 | `assets/app.js` | Flow, scoring and rendering (you shouldn't need to edit this) |
 | `assets/styles.css` | Styling. Brand colours are the `--brand`, `--accent` and `--grad-*` variables at the top |
-| `assets/img/blaiklock-logo.png` | The "B" mark used in the header and browser tab |
+| `assets/img/blaiklock-logo-white.png` | White and mint "B" mark on a transparent background, used in the navy header |
+| `assets/img/blaiklock-logo.png` | Navy and mint "B" mark, used for the browser tab icon |
 | `assets/img/blaiklock-logo-full.jpg` | Full logo with wordmark, shown at the top of the printed / PDF report |
 | `assets/fonts/` | Self-hosted Montserrat font and its licence |
 | `privacy.html` | Privacy notice for the check. Links to the main policy at blaiklock.uk.com/privacy-policy |
