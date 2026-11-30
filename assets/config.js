@@ -416,13 +416,13 @@ window.HEALTH_CHECK_CONFIG = {
         fields: [{ name: "phone", type: "tel", placeholder: "Please enter a valid phone number.", autocomplete: "tel" }],
       },
       {
-        id: "focus", label: "Which area would you most like us to look at?",
+        id: "focus", label: "Which area would you most like us to look at?", payloadLabel: "Area to look at",
         // Options are the section names, plus this extra choice:
         extraOption: "I'm not sure, I'd like Blaiklock to review the full result",
         optionsFromPillars: true,
       },
       {
-        id: "region", label: "Where does your supply chain operate?",
+        id: "region", label: "Where does your supply chain operate?", payloadLabel: "Supply chain operates",
         options: ["UK only", "UK & Europe", "International"],
       },
     ],

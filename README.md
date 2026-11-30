@@ -24,6 +24,8 @@ It's a static site (HTML, CSS and JavaScript only), so there's no build step and
 |---|---|
 | `index.html` | Page shell |
 | `assets/config.js` | **All content**: questions, answer scores, levels, advice, contact steps, where submissions go |
+| `data-centres/index.html` | The Data Centre edition (live at `/data-centres/`) |
+| `assets/config-datacentres.js` | All content for the Data Centre edition, including the company types |
 | `assets/app.js` | Flow, scoring and rendering (you shouldn't need to edit this) |
 | `assets/styles.css` | Styling. Brand colours are the `--brand`, `--accent` and `--grad-*` variables at the top |
 | `assets/img/blaiklock-logo.png` | The "B" mark used in the header and browser tab |
@@ -31,6 +33,16 @@ It's a static site (HTML, CSS and JavaScript only), so there's no build step and
 | `assets/fonts/` | Self-hosted Montserrat font and its licence |
 | `privacy.html` | Privacy notice for the check. Links to the main policy at blaiklock.uk.com/privacy-policy |
 | `GDPR-CHECKLIST.md` | What's built in for data protection, and what Blaiklock needs to confirm |
+
+## Data Centre edition
+
+A second version for companies supplying data centre projects, at `/data-centres/`. It uses the same engine and design, but starts by asking "Which best describes your company?" (cabling, cooling, racks, power, IT hardware, fire and security, modular, contractor, or other). The answer personalises the rest:
+
+- placeholders such as `{products}`, `{bigItems}` and `{regulated}` in questions, answers and advice are filled with that company type's wording (set in each segment's `vars`, with `defaultVars` used before a type is chosen)
+- the results page adds a "What this means for..." card with points specific to that company type
+- the submission email includes "Company type"
+
+Submissions go to the same Formspree form; the email subject starts "Data Centre Supply Chain Check" so they're easy to tell apart.
 
 ## Run it locally
 

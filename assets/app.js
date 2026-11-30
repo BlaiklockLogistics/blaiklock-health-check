@@ -5,7 +5,8 @@
 
   var C = window.HEALTH_CHECK_CONFIG;
   var D = C.deepDive;
-  var STORAGE_KEY = "blaiklock-resilience-check-v2";
+  var STORAGE_KEY = C.storageKey || "blaiklock-resilience-check-v2";
+  var SEGMENTS = C.segments || null; // optional "which type of company are you?" step
   var LETTERS = "ABCDEFGH";
   var app = document.getElementById("app");
   var tooltip = document.getElementById("tooltip");
@@ -14,23 +15,27 @@
 
   // questions → "deeper review?" gate → contact steps (only if they say yes)
   var steps = [];
+  var OFFSET = SEGMENTS ? 1 : 0;
+  if (SEGMENTS) steps.push({ type: "segment", segment: 0 });
+  var questionCount = 0;
   C.pillars.forEach(function (p, pi) {
     p.questions.forEach(function (q, qi) {
-      steps.push({ type: "question", segment: pi, pillar: p, q: q, index: qi });
+      steps.push({ type: "question", segment: pi + OFFSET, pillar: p, q: q, index: qi, number: ++questionCount });
     });
   });
-  var questionCount = steps.length;
   var GATE = steps.length;
-  steps.push({ type: "gate", segment: C.pillars.length });
+  steps.push({ type: "gate", segment: C.pillars.length + OFFSET });
   var FIRST_CONTACT = steps.length;
   D.steps.forEach(function (cs, i) {
     var options = cs.optionsFromPillars
       ? C.pillars.map(function (p) { return p.name; }).concat(cs.extraOption ? [cs.extraOption] : [])
       : cs.options;
-    steps.push({ type: "contact", segment: C.pillars.length, def: cs, options: options, index: i });
+    steps.push({ type: "contact", segment: C.pillars.length + OFFSET, def: cs, options: options, index: i });
   });
   var LAST = steps.length - 1;
-  var segments = C.pillars.map(function (p) { return { label: p.name }; }).concat([{ label: "Your details" }]);
+  var segments = (SEGMENTS ? [{ label: "Your company" }] : [])
+    .concat(C.pillars.map(function (p) { return { label: p.name }; }))
+    .concat([{ label: "Your details" }]);
 
   /* ---------- State ---------- */
 
@@ -42,6 +47,7 @@
   }
 
   function allAnswered(s) {
+    if (SEGMENTS && !SEGMENTS[s.segment]) return false;
     return steps.every(function (st) { return st.type !== "question" || st.q.options[s.answers[st.q.id]]; });
   }
 
@@ -54,6 +60,7 @@
       steps.forEach(function (st) {
         if (st.type === "question" && !st.q.options[s.answers[st.q.id]]) delete s.answers[st.q.id];
       });
+      if (!SEGMENTS || !SEGMENTS[s.segment]) delete s.segment;
       if (typeof s.step !== "number" || s.step < 0 || s.step > LAST) s.step = 0;
       // Contact steps can't be resumed after a reload (details aren't stored), so go back to the gate.
       if (s.step > GATE) { s.step = GATE; s.fromResults = false; }
@@ -73,7 +80,23 @@
   var state = loadState() || freshState();
 
   function hasProgress() {
-    return Object.keys(state.answers).length > 0;
+    return Object.keys(state.answers).length > 0 || state.segment !== undefined;
+  }
+
+  /* ---------- Personalised wording ---------- */
+
+  // The chosen company type, if this edition asks for one.
+  function currentSegment() {
+    return SEGMENTS ? SEGMENTS[state.segment] : null;
+  }
+
+  // Fills placeholders such as {products} with the chosen company type's wording
+  // (or the edition's defaults before one is chosen).
+  function T(str) {
+    if (!str || str.indexOf("{") === -1) return str;
+    var seg = currentSegment();
+    var vars = (seg && seg.vars) || C.defaultVars || {};
+    return str.replace(/\{(\w+)\}/g, function (m, k) { return vars[k] != null ? vars[k] : m; });
   }
 
   /* ---------- DOM helpers ---------- */
@@ -156,7 +179,8 @@
     }));
 
     if (!current) meta.textContent = "Your results";
-    else if (current.type === "question") meta.textContent = "Question " + (state.step + 1) + " of " + questionCount;
+    else if (current.type === "segment") meta.textContent = "About your company";
+    else if (current.type === "question") meta.textContent = "Question " + current.number + " of " + questionCount;
     else if (current.type === "gate") meta.textContent = "Assessment complete";
     else meta.textContent = "Your details · " + (current.index + 1) + " of " + D.steps.length;
   }
@@ -168,10 +192,10 @@
 
     var view = h("section", { class: "intro enter" },
       h("div", { class: "intro__main" },
-        h("span", { class: "eyebrow" }, "Free assessment"),
-        h("h1", null, C.brand.name + " " + C.brand.title),
+        h("span", { class: "eyebrow" }, C.brand.eyebrow || "Free assessment"),
+        h("h1", null, C.brand.headline || C.brand.name + " " + C.brand.title),
         h("p", { class: "intro__tagline" }, C.brand.tagline),
-        h("p", { class: "intro__lead" },
+        h("p", { class: "intro__lead" }, C.brand.lead ||
           "Find out how resilient your supply chain really is. You'll see your score across " + C.pillars.length +
           " key areas, where you're strong, where you're exposed, and tailored advice on how to improve."),
         h("div", { class: "intro__actions" },
@@ -186,7 +210,7 @@
         h("h2", null, "What we'll look at"),
         h("ul", { class: "pillar-list" }, C.pillars.map(function (p, i) {
           return h("li", { style: "animation-delay:" + (i * 60) + "ms" }, pillarIcon(p),
-            h("span", null, h("strong", null, p.name), h("small", null, p.intro)));
+            h("span", null, h("strong", null, p.name), h("small", null, T(p.intro))));
         }))));
 
     mount(view, "h1");
@@ -200,7 +224,8 @@
     var step = steps[state.step];
     var anim = direction === "back" ? "enter-back" : "enter";
     advancing = false;
-    if (step.type === "question") renderQuestion(step, anim);
+    if (step.type === "segment") renderSegment(anim);
+    else if (step.type === "question") renderQuestion(step, anim);
     else if (step.type === "gate") renderGate(anim);
     else renderContact(step, anim);
   }
@@ -226,6 +251,33 @@
     });
   }
 
+  function renderSegment(anim) {
+    var Q = C.segmentQuestion || {};
+    var labels = SEGMENTS.map(function (sg) {
+      return h("span", null, sg.label, sg.detail ? h("small", { class: "option__detail" }, sg.detail) : null);
+    });
+    mount(h("section", { class: "stage " + anim },
+      h("div", { class: "card stage__card" },
+        h("div", { class: "q-meta" }, h("strong", null, "About your company")),
+        h("h2", { class: "q-title", id: "q-title" }, Q.text || "Which best describes your company?"),
+        Q.hint ? h("p", { class: "step-hint step-hint--q" }, Q.hint) : null,
+        optionList(labels, state.segment, chooseSegment, "q-title"),
+        navRow({
+          back: true,
+          hint: "Tip: press 1 to " + Math.min(SEGMENTS.length, 9) + " to answer",
+          next: { label: "Next →", disabled: state.segment === undefined, onclick: next },
+        }))), "#q-title");
+  }
+
+  function chooseSegment(i) {
+    if (advancing) return;
+    state.segment = i;
+    saveState();
+    advancing = true;
+    markPicked(i);
+    setTimeout(next, 340);
+  }
+
   function renderQuestion(step, anim) {
     var q = step.q;
     var selected = state.answers[q.id];
@@ -234,8 +286,8 @@
         h("div", { class: "q-meta" },
           pillarIcon(step.pillar),
           h("span", null, h("strong", null, step.pillar.name), " · Question " + (step.index + 1) + " of " + step.pillar.questions.length)),
-        h("h2", { class: "q-title", id: "q-title" }, q.text),
-        optionList(q.options.map(function (o) { return o.label; }), selected, choose, "q-title"),
+        h("h2", { class: "q-title", id: "q-title" }, T(q.text)),
+        optionList(q.options.map(function (o) { return T(o.label); }), selected, choose, "q-title"),
         navRow({
           back: true,
           hint: "Tip: press 1 to " + q.options.length + " to answer",
@@ -354,7 +406,10 @@
 
   function next() {
     var step = steps[state.step];
-    if (step.type === "question") {
+    if (step.type === "segment") {
+      if (!currentSegment()) return;
+      go("steps", state.step + 1);
+    } else if (step.type === "question") {
       if (state.answers[step.q.id] === undefined) return;
       go("steps", state.step + 1);
     } else if (step.type === "contact") {
@@ -478,11 +533,13 @@
       "Company": contact.company || "",
       "email": contact.email || "",
       "Phone": contact.phone || "",
-      "Area to look at": contactChoice("focus"),
-      "Supply chain operates": contactChoice("region"),
-      "Monthly newsletter": contact.marketing ? "Yes - signed up" : "No",
-      "Overall score": results.overall + "/100 (" + results.level.label + ")",
     };
+    if (currentSegment()) payload["Company type"] = currentSegment().label;
+    D.steps.forEach(function (cs) {
+      if (!cs.fields) payload[cs.payloadLabel || cs.label] = contactChoice(cs.id);
+    });
+    payload["Monthly newsletter"] = contact.marketing ? "Yes - signed up" : "No";
+    payload["Overall score"] = results.overall + "/100 (" + results.level.label + ")";
     results.pillars.forEach(function (r) {
       payload[r.pillar.name] = r.got + "/" + r.max + " (" + r.level.label + ")";
     });
@@ -491,7 +548,7 @@
       p.questions.forEach(function (q) {
         var opt = q.options[state.answers[q.id]];
         n++;
-        payload["Q" + n + " (" + p.name + ")"] = q.text + " → " + (opt ? opt.label + " (" + opt.score + (opt.score === 1 ? " pt)" : " pts)") : "");
+        payload["Q" + n + " (" + p.name + ")"] = T(q.text) + " → " + (opt ? T(opt.label) + " (" + opt.score + (opt.score === 1 ? " pt)" : " pts)") : "");
       });
     });
     payload["Submitted"] = new Date().toLocaleString("en-GB");
@@ -547,14 +604,14 @@
     var items = [];
     byScore.forEach(function (r) {
       r.weak.forEach(function (w) {
-        items.push({ area: r.pillar.name, text: w.q.improve, rank: w.opt.score * 1000 + r.score });
+        items.push({ area: r.pillar.name, text: T(w.q.improve), rank: w.opt.score * 1000 + r.score });
       });
     });
     items.sort(function (a, b) { return a.rank - b.rank; });
     // Top up with section-level advice when there are fewer than three weak answers.
     byScore.forEach(function (r) {
       var advice = r.pillar.advice[r.level.key];
-      if (advice && items.length < 3) items.push({ area: r.pillar.name, text: advice.actions[0] });
+      if (advice && items.length < 3) items.push({ area: r.pillar.name, text: T(advice.actions[0]) });
     });
     return items.slice(0, 3);
   }
@@ -586,7 +643,7 @@
     var gaps = sorted.slice(-2).reverse();
 
     var view = h("div", { class: "results" },
-      h("img", { class: "print-logo", src: "assets/img/blaiklock-logo-full.jpg", alt: C.brand.name }),
+      h("img", { class: "print-logo", src: C.brand.logoFull || "assets/img/blaiklock-logo-full.jpg", alt: C.brand.name }),
       heroCard(results),
       state.submitted ? thanksBanner() : null,
       h("div", { class: "split" },
@@ -600,6 +657,7 @@
         h("ol", { class: "priorities" }, priorities(results).map(function (it) {
           return h("li", null, h("div", null, h("div", { class: "priorities__area" }, it.area), h("p", null, it.text)));
         }))),
+      segmentCard(),
       breakdownPanel(results, gaps[0]),
       state.submitted ? null : ctaCard(),
       h("div", { class: "card results-actions" },
@@ -636,11 +694,13 @@
           h("div", { class: "gauge__num" }, h("span", { id: "gauge-num" }, "0"), h("small", null, "/100")),
           h("div", { class: "gauge__cap" }, "Resilience score"))),
       h("div", null,
-        h("span", { class: "level-badge status-" + level.status },
-          h("span", { class: "level-badge__icon", "aria-hidden": "true" }, level.icon),
-          "Your level: " + level.label),
-        h("h1", { id: "result-title" }, level.headline),
-        h("p", null, level.description),
+        h("div", { class: "badges" },
+          h("span", { class: "level-badge status-" + level.status },
+            h("span", { class: "level-badge__icon", "aria-hidden": "true" }, level.icon),
+            "Your level: " + level.label),
+          currentSegment() ? h("span", { class: "segment-badge" }, currentSegment().label) : null),
+        h("h1", { id: "result-title" }, T(level.headline)),
+        h("p", null, T(level.description)),
         h("div", { class: "scale", "aria-hidden": "true" },
           h("div", { class: "scale__bar" },
             bands.map(function (b) {
@@ -706,24 +766,24 @@
         h("span", { class: "chevron", "aria-hidden": "true" }, "▾"));
 
       var body = h("div", { class: "pillar-row__body", id: bodyId },
-        h("p", { class: "pillar-row__intro" }, r.pillar.intro),
-        h("p", { class: "pillar-row__summary" }, advice.summary),
+        h("p", { class: "pillar-row__intro" }, T(r.pillar.intro)),
+        h("p", { class: "pillar-row__summary" }, T(advice.summary)),
         h("div", { class: "advice-grid" },
           h("div", { class: "advice-block" },
             h("h4", null, "Recommended next steps"),
-            h("ul", null, advice.actions.map(function (a) { return h("li", null, a); }))),
+            h("ul", null, advice.actions.map(function (a) { return h("li", null, T(a)); }))),
           h("div", { class: "advice-block" },
             h("h4", null, r.weak.length ? "Quick wins from your answers" : "What you're doing well"),
             r.weak.length
               ? r.weak.map(function (w) {
                   return h("div", { class: "quickwin" },
-                    h("div", { class: "quickwin__q" }, w.q.text),
-                    h("div", { class: "quickwin__a" }, "You said: “" + w.opt.label + "”"),
-                    h("div", null, w.q.improve));
+                    h("div", { class: "quickwin__q" }, T(w.q.text)),
+                    h("div", { class: "quickwin__a" }, "You said: “" + T(w.opt.label) + "”"),
+                    h("div", null, T(w.q.improve)));
                 })
               : h("p", null, "You answered strongly on every question in this area. Keep reviewing it regularly so it stays that way."))),
         r.pillar.blaiklockHelp
-          ? h("div", { class: "help-note" }, h("strong", null, "How " + C.brand.name + " can help"), r.pillar.blaiklockHelp)
+          ? h("div", { class: "help-note" }, h("strong", null, "How " + C.brand.name + " can help"), T(r.pillar.blaiklockHelp))
           : null);
 
       row.append(head, body);
@@ -741,6 +801,20 @@
           return h("span", { class: "status-" + l.status }, h("i"), l.label + " (" + l.min + "%+)");
         }),
         h("span", null, h("i", { class: "avg" }), "Your overall score")));
+  }
+
+  // "What this means for you" card for the chosen company type.
+  function segmentCard() {
+    var seg = currentSegment();
+    if (!seg || !seg.points) return null;
+    return h("section", { class: "card panel segment-card" },
+      h("div", { class: "section-head" },
+        h("div", null,
+          h("span", { class: "segment-badge" }, seg.label),
+          h("h2", null, "What this means for " + seg.audience),
+          seg.intro ? h("p", null, seg.intro) : null)),
+      h("ul", { class: "segment-points" }, seg.points.map(function (pt) { return h("li", null, pt); })),
+      seg.help ? h("div", { class: "help-note" }, h("strong", null, "How " + C.brand.name + " can help"), seg.help) : null);
   }
 
   function ctaCard() {
