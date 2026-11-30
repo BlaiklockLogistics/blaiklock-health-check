@@ -82,6 +82,8 @@ Contact details are never saved in the browser. Quiz answers are kept in session
 
 ## Hosting
 
+The pages load `styles.css`, `app.js` and the config files with a version tag (e.g. `styles.css?v=20261130b`). After changing any of those files, update the tag in `index.html`, `data-centres/index.html` and `privacy.html`, so visitors' browsers fetch the new version instead of a cached copy (GitHub Pages lets browsers cache files for 10 minutes).
+
 Upload the folder to any web host, or turn on GitHub Pages for this repo. To embed it on the Blaiklock website:
 
 ```html
